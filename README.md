@@ -29,12 +29,6 @@ It reads Calango’s `algoritmo`/`principal` structure and Portuguese keywords f
 
 The reference describes the original Calango environment and its role in teaching programming logic. This repository provides an independent Rust implementation.
 
-## Original language references
-
-- [Calango 1.1 and the learning environment overview (UnB FGA)](https://sae.unb.br/cae/conteudo/unbfga/apc/new_ambientedealgoritmo.html)
-
-The reference describes the original Calango environment and its role in teaching programming logic. This repository provides an independent Rust implementation.
-
 ## Source example
 
 ```clg
@@ -44,27 +38,14 @@ principal
 fimPrincipal
 ```
 
-## Use from a Rust project
-
-Install Rust 1.93 or later and add the pinned Git dependency below to your application's `Cargo.toml`.
-
-```toml
-[dependencies]
-potoo-calango-interpreter = { git = "https://github.com/diegopn/potoo-calango-interpreter.git", rev = "e81b43757d77c8bd59a39163c76003d76d7e0761" }
-```
-
-Implement `RuntimeIo` to provide input and output, then call `execute(source,
-&mut io)`. The public API and host callbacks are documented in the crate
-source. For a local checkout, run the interpreter's tests with `cargo test`.
-
 ## Development
 
-Run these commands from the repository root:
+Use Rust 1.93 or later for local development. Run these commands from the repository root:
 
 ```sh
 cargo fmt --all -- --check
-cargo check
-cargo test
+cargo check --locked
+cargo test --locked --all-targets
 ```
 
 ## License
@@ -97,13 +78,13 @@ The terminal runner provides standard input/output. It continues through debugge
 
 ## Install a prebuilt runner
 
-The v0.1.1 release provides native CLI packages for Linux x86_64 (GNU), Windows x86_64 (MSVC), Intel macOS x86_64, and Apple silicon macOS arm64. Download the archive for your system and `SHA256SUMS` from the [GitHub Releases page](https://github.com/diegopn/potoo-calango-interpreter/releases), then run the commands below from the folder containing both files. Each archive contains the `potoo-calango` executable and the repository license. Replace `example.clg` with the path to a source file; the release package does not include a sample file.
+The v0.2.0 release provides native CLI packages for Linux x86_64 (GNU), Windows x86_64 (MSVC), Intel macOS x86_64, and Apple silicon macOS arm64. Download the archive for your system and `SHA256SUMS` from the [GitHub Releases page](https://github.com/diegopn/potoo-calango-interpreter/releases), then run the commands below from the folder containing both files. Each archive contains the `potoo-calango` executable and the repository license. Replace `example.clg` with the path to a source file; the release package does not include a sample file.
 
 ### Linux x86_64 (GNU)
 
 ```sh
 set -euo pipefail
-asset="potoo-calango-interpreter-v0.1.1-x86_64-unknown-linux-gnu.tar.gz"
+asset="potoo-calango-interpreter-v0.2.0-x86_64-unknown-linux-gnu.tar.gz"
 grep -F "  $asset" SHA256SUMS | sha256sum --check -
 tar -xzf "$asset"
 mkdir -p "$HOME/.local/bin"
@@ -117,7 +98,7 @@ To keep the command available in new Linux sessions, add the `export PATH="$HOME
 ### Windows x86_64 (MSVC, PowerShell)
 
 ```powershell
-$archive = "potoo-calango-interpreter-v0.1.1-x86_64-pc-windows-msvc.zip"
+$archive = "potoo-calango-interpreter-v0.2.0-x86_64-pc-windows-msvc.zip"
 $line = Get-Content .\SHA256SUMS | Where-Object { $_.EndsWith("  $archive") } | Select-Object -First 1
 if (-not $line) { throw "No SHA256SUMS entry found for $archive" }
 $expected = ($line -split '\s+')[0]
@@ -126,17 +107,17 @@ if ($actual -ne $expected) { throw "SHA-256 mismatch for $archive" }
 $installDir = Join-Path $env:USERPROFILE ".local\bin"
 New-Item -ItemType Directory -Force $installDir | Out-Null
 Expand-Archive -LiteralPath $archive -DestinationPath $installDir
-$exe = Join-Path $installDir "potoo-calango-interpreter-v0.1.1-x86_64-pc-windows-msvc\potoo-calango.exe"
+$exe = Join-Path $installDir "potoo-calango-interpreter-v0.2.0-x86_64-pc-windows-msvc\potoo-calango.exe"
 & $exe .\example.clg
 ```
 
-To run `potoo-calango.exe` from any folder, add `$env:USERPROFILE\.local\bin\potoo-calango-interpreter-v0.1.1-x86_64-pc-windows-msvc` to your user `Path` environment variable in Windows Settings.
+To run `potoo-calango.exe` from any folder, add `$env:USERPROFILE\.local\bin\potoo-calango-interpreter-v0.2.0-x86_64-pc-windows-msvc` to your user `Path` environment variable in Windows Settings.
 
 ### Intel macOS x86_64
 
 ```sh
 set -euo pipefail
-asset="potoo-calango-interpreter-v0.1.1-x86_64-apple-darwin.tar.gz"
+asset="potoo-calango-interpreter-v0.2.0-x86_64-apple-darwin.tar.gz"
 grep -F "  $asset" SHA256SUMS | shasum -a 256 -c -
 tar -xzf "$asset"
 mkdir -p "$HOME/.local/bin"
@@ -149,7 +130,7 @@ potoo-calango example.clg
 
 ```sh
 set -euo pipefail
-asset="potoo-calango-interpreter-v0.1.1-aarch64-apple-darwin.tar.gz"
+asset="potoo-calango-interpreter-v0.2.0-aarch64-apple-darwin.tar.gz"
 grep -F "  $asset" SHA256SUMS | shasum -a 256 -c -
 tar -xzf "$asset"
 mkdir -p "$HOME/.local/bin"
@@ -160,23 +141,26 @@ potoo-calango example.clg
 
 On macOS, add the `export PATH="$HOME/.local/bin:$PATH"` line to `~/.zprofile` to keep the command available in future sessions.
 
-
 ## Install from source
 
 With Rust 1.93 or later and network access, Cargo can install the command directly from its tagged source:
 
 ```sh
-cargo install --git https://github.com/diegopn/potoo-calango-interpreter.git --tag v0.1.1 --bin potoo-calango
+cargo install --git https://github.com/diegopn/potoo-calango-interpreter.git --tag v0.2.0 --bin potoo-calango
 ```
 
 ## Use as a Rust library
+
+Install Rust 1.93 or later and add the pinned Git dependency below to your application's `Cargo.toml`.
 
 ```toml
 [dependencies]
 potoo-calango-interpreter = { git = "https://github.com/diegopn/potoo-calango-interpreter.git", rev = "e81b43757d77c8bd59a39163c76003d76d7e0761" }
 ```
 
-The library API lets Rust applications provide their own `RuntimeIo` implementation.
+Implement `RuntimeIo` to provide input and output, then call `execute(source,
+&mut io)`. The public API and host callbacks are documented in the crate
+source. For a local checkout, run the interpreter's tests with `cargo test`.
 
 ## DOI and citation
 

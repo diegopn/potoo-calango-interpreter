@@ -32,8 +32,8 @@ pub(crate) fn lex(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
     Lexer::new(source).run()
 }
 
-struct Lexer {
-    source: Vec<char>,
+struct Lexer<'a> {
+    source: &'a str,
     index: usize,
     line: usize,
     column: usize,
@@ -41,10 +41,10 @@ struct Lexer {
     tokens: Vec<Token>,
 }
 
-impl Lexer {
-    fn new(source: &str) -> Self {
+impl<'a> Lexer<'a> {
+    fn new(source: &'a str) -> Self {
         Self {
-            source: source.chars().collect(),
+            source,
             index: 0,
             line: 1,
             column: 1,
@@ -86,12 +86,12 @@ impl Lexer {
     }
 
     fn peek(&self, offset: usize) -> Option<char> {
-        self.source.get(self.index + offset).copied()
+        self.source.get(self.index..)?.chars().nth(offset)
     }
 
     fn advance(&mut self) -> Option<char> {
         let character = self.peek(0)?;
-        self.index += 1;
+        self.index += character.len_utf8();
         if character == '\n' {
             self.line += 1;
             self.column = 1;
@@ -316,5 +316,18 @@ impl Lexer {
         } else {
             self.error(format!("caractere inesperado '{character}'"), line, column);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TokenKind, lex};
+
+    #[test]
+    fn unicode_source_keeps_scalar_columns() {
+        let tokens = lex("\"ação\"").expect("the source should tokenize");
+
+        assert!(matches!(&tokens[0].kind, TokenKind::Text(text) if text == "ação"));
+        assert_eq!(tokens.last().expect("EOF token should exist").column, 7);
     }
 }
