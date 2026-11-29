@@ -29,12 +29,6 @@ It reads Calango’s `algoritmo`/`principal` structure and Portuguese keywords f
 
 The reference describes the original Calango environment and its role in teaching programming logic. This repository provides an independent Rust implementation.
 
-## Original language references
-
-- [Calango 1.1 and the learning environment overview (UnB FGA)](https://sae.unb.br/cae/conteudo/unbfga/apc/new_ambientedealgoritmo.html)
-
-The reference describes the original Calango environment and its role in teaching programming logic. This repository provides an independent Rust implementation.
-
 ## Source example
 
 ```clg
@@ -44,27 +38,14 @@ principal
 fimPrincipal
 ```
 
-## Use from a Rust project
-
-Install Rust 1.93 or later and add the pinned Git dependency below to your application's `Cargo.toml`.
-
-```toml
-[dependencies]
-potoo-calango-interpreter = { git = "https://github.com/diegopn/potoo-calango-interpreter.git", rev = "e81b43757d77c8bd59a39163c76003d76d7e0761" }
-```
-
-Implement `RuntimeIo` to provide input and output, then call `execute(source,
-&mut io)`. The public API and host callbacks are documented in the crate
-source. For a local checkout, run the interpreter's tests with `cargo test`.
-
 ## Development
 
-Run these commands from the repository root:
+Use Rust 1.93 or later for local development. Run these commands from the repository root:
 
 ```sh
 cargo fmt --all -- --check
-cargo check
-cargo test
+cargo check --locked
+cargo test --locked --all-targets
 ```
 
 ## License
@@ -160,7 +141,6 @@ potoo-calango example.clg
 
 On macOS, add the `export PATH="$HOME/.local/bin:$PATH"` line to `~/.zprofile` to keep the command available in future sessions.
 
-
 ## Install from source
 
 With Rust 1.93 or later and network access, Cargo can install the command directly from its tagged source:
@@ -171,12 +151,16 @@ cargo install --git https://github.com/diegopn/potoo-calango-interpreter.git --t
 
 ## Use as a Rust library
 
+Install Rust 1.93 or later and add the pinned Git dependency below to your application's `Cargo.toml`.
+
 ```toml
 [dependencies]
 potoo-calango-interpreter = { git = "https://github.com/diegopn/potoo-calango-interpreter.git", rev = "e81b43757d77c8bd59a39163c76003d76d7e0761" }
 ```
 
-The library API lets Rust applications provide their own `RuntimeIo` implementation.
+Implement `RuntimeIo` to provide input and output, then call `execute(source,
+&mut io)`. The public API and host callbacks are documented in the crate
+source. For a local checkout, run the interpreter's tests with `cargo test`.
 
 ## DOI and citation
 
