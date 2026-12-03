@@ -57,24 +57,6 @@ cargo check --locked
 cargo test --locked --all-targets
 ```
 
-## License
-
-GPL-3.0-or-later. See [LICENSE](LICENSE).
-
-## Support
-
-If this interpreter is useful in your work, you can support its continued development:
-
-<p align="left">
-  <a href="https://github.com/sponsors/diegopn"><img alt="Become a sponsor" src="https://img.shields.io/badge/Become_a_sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white"></a>
-</p>
-
-## Project policies
-
-- [Code of conduct](CODE_OF_CONDUCT.md)
-- [Contributing](CONTRIBUTING.md)
-- [Security policy](SECURITY.md)
-
 ## Standalone command-line runner
 
 The `potoo-calango` command runs one source file without Potoo IDE. For example:
@@ -170,6 +152,24 @@ potoo-calango-interpreter = { git = "https://github.com/diegopn/potoo-calango-in
 Implement `RuntimeIo` to provide input and output, then call `execute(source,
 &mut io)`. The public API and host callbacks are documented in the crate
 source. For a local checkout, run the interpreter's tests with `cargo test`.
+
+## License
+
+GPL-3.0-or-later. See [LICENSE](LICENSE).
+
+## Support
+
+If this interpreter is useful in your work, you can support its continued development:
+
+<p align="left">
+  <a href="https://github.com/sponsors/diegopn"><img alt="Become a sponsor" src="https://img.shields.io/badge/Become_a_sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white"></a>
+</p>
+
+## Project policies
+
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
 
 ## DOI and citation
 
