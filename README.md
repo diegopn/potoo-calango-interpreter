@@ -19,7 +19,16 @@
   <img alt="CLI" src="https://img.shields.io/badge/CLI-6A4C93?style=for-the-badge">
 </p>
 
-Originally developed as part of the Potoo IDE project, this interpreter is an independent Rust software package intended to be distributed separately from the IDE. It can be embedded as a library in other Rust projects or run as a standalone command-line tool on Linux, macOS, and Windows.
+Run Portuguese Calango exercises in a standalone interpreter or embed them in Rust learning tools.
+
+**Key features**
+
+- Use the algoritmo and principal program structure with typed variables and arrays.
+- Write routines, expressions, conditions, loops, and console input/output.
+- Receive source-located diagnostics when a program fails.
+- Connect host-provided input and output, cancellation, and debugger events.
+- Use a standalone CLI or embed the interpreter as a Rust library.
+
 
 It reads Calango’s `algoritmo`/`principal` structure and Portuguese keywords for typed variables, arrays, routines, expressions, control flow, and console I/O. The library exposes source-located diagnostics, host-provided input and output, cancellation, and debugger events. The built-in `pi()` returns Rust’s IEEE-754 binary64 approximation (`f64::consts::PI`) of π.
 
@@ -47,24 +56,6 @@ cargo fmt --all -- --check
 cargo check --locked
 cargo test --locked --all-targets
 ```
-
-## License
-
-GPL-3.0-or-later. See [LICENSE](LICENSE).
-
-## Support
-
-If this interpreter is useful in your work, you can support its continued development:
-
-<p align="left">
-  <a href="https://github.com/sponsors/diegopn"><img alt="Become a sponsor" src="https://img.shields.io/badge/Become_a_sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white"></a>
-</p>
-
-## Project policies
-
-- [Code of conduct](CODE_OF_CONDUCT.md)
-- [Contributing](CONTRIBUTING.md)
-- [Security policy](SECURITY.md)
 
 ## Standalone command-line runner
 
@@ -161,6 +152,24 @@ potoo-calango-interpreter = { git = "https://github.com/diegopn/potoo-calango-in
 Implement `RuntimeIo` to provide input and output, then call `execute(source,
 &mut io)`. The public API and host callbacks are documented in the crate
 source. For a local checkout, run the interpreter's tests with `cargo test`.
+
+## License
+
+GPL-3.0-or-later. See [LICENSE](LICENSE).
+
+## Support
+
+If this interpreter is useful in your work, you can support its continued development:
+
+<p align="left">
+  <a href="https://github.com/sponsors/diegopn"><img alt="Become a sponsor" src="https://img.shields.io/badge/Become_a_sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white"></a>
+</p>
+
+## Project policies
+
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
 
 ## DOI and citation
 
