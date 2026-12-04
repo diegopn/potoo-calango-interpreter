@@ -55,7 +55,9 @@ impl<'a> Lexer<'a> {
 
     fn run(mut self) -> Result<Vec<Token>, Vec<Diagnostic>> {
         while let Some(character) = self.peek(0) {
-            if character.is_whitespace() {
+            if matches!(character, ' ' | '\t') {
+                self.skip_horizontal_whitespace();
+            } else if character.is_whitespace() {
                 self.advance();
             } else if character == '/' && self.peek(1) == Some('/') {
                 self.line_comment();
@@ -83,6 +85,16 @@ impl<'a> Lexer<'a> {
         } else {
             Err(self.errors)
         }
+    }
+
+    fn skip_horizontal_whitespace(&mut self) {
+        let remaining = &self.source[self.index..];
+        let skipped = remaining
+            .bytes()
+            .take_while(|byte| matches!(byte, b' ' | b'\t'))
+            .count();
+        self.index += skipped;
+        self.column += skipped;
     }
 
     fn peek(&self, offset: usize) -> Option<char> {
