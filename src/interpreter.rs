@@ -999,11 +999,25 @@ impl<'a> Interpreter<'a> {
                 if start > end {
                     return Err(self.error_at("posição inicial maior que a final em 'copia'", at));
                 }
-                let units = text.encode_utf16().collect::<Vec<_>>();
-                if end >= units.len() {
+                let selected_length = end
+                    .checked_sub(start)
+                    .and_then(|length| length.checked_add(1))
+                    .ok_or_else(|| {
+                        self.error_at("posição final fora dos limites em 'copia'", at)
+                    })?;
+                let mut units = Vec::new();
+                for (index, unit) in text.encode_utf16().enumerate() {
+                    if index >= start {
+                        units.push(unit);
+                    }
+                    if index == end {
+                        break;
+                    }
+                }
+                if units.len() != selected_length {
                     return Err(self.error_at("posição final fora dos limites em 'copia'", at));
                 }
-                let text = String::from_utf16(&units[start..=end])
+                let text = String::from_utf16(&units)
                     .map_err(|_| self.error_at("'copia' divide um caractere Unicode", at))?;
                 Ok(Value::Text(text))
             }
