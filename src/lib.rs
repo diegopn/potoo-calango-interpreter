@@ -1,10 +1,11 @@
 #![doc = include_str!("../README.md")]
 
-pub mod ast;
-mod interpreter;
-mod lexer;
-mod parser;
-mod value;
+mod runtime;
+mod syntax;
+
+pub(crate) use runtime::{interpreter, value};
+pub use syntax::ast;
+pub(crate) use syntax::{lexer, parser};
 
 pub use interpreter::{execute, execute_with_options};
 pub use parser::{parse, parse_with_options};
