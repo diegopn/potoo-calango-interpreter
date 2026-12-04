@@ -1020,16 +1020,11 @@ impl<'a> Interpreter<'a> {
             }
             "maiusculoCaracter" | "minusculoCaracter" => {
                 arity(1)?;
+                let uppercase = name == "maiusculoCaracter";
                 match args.remove(0) {
                     Value::Character(value) => {
-                        let mapped = char::from_u32(u32::from(value)).and_then(|character| {
-                            let mapped = if name == "maiusculoCaracter" {
-                                character.to_uppercase().collect::<Vec<_>>()
-                            } else {
-                                character.to_lowercase().collect::<Vec<_>>()
-                            };
-                            (mapped.len() == 1).then(|| mapped[0].encode_utf16(&mut [0; 2])[0])
-                        });
+                        let mapped = char::from_u32(u32::from(value))
+                            .and_then(|character| single_case_mapping(character, uppercase));
                         Ok(Value::Character(mapped.unwrap_or(value)))
                     }
                     _ => Err(self.error_at("a função exige um caractere", at)),
@@ -1227,6 +1222,25 @@ fn parse_input(input: &str, ty: DataType, character_only: bool) -> Result<Value,
     }
 }
 
+fn single_case_mapping(character: char, uppercase: bool) -> Option<u16> {
+    if uppercase {
+        let mut mapping = character.to_uppercase();
+        encode_single_case_mapping(&mut mapping)
+    } else {
+        let mut mapping = character.to_lowercase();
+        encode_single_case_mapping(&mut mapping)
+    }
+}
+
+fn encode_single_case_mapping(mapping: &mut impl Iterator<Item = char>) -> Option<u16> {
+    let character = mapping.next()?;
+    if mapping.next().is_some() {
+        return None;
+    }
+    let mut utf16 = [0; 2];
+    Some(character.encode_utf16(&mut utf16)[0])
+}
+
 fn compatible(actual: &Type, expected: &Type) -> bool {
     match (actual, expected) {
         (Type::Array(actual, actual_dimensions), Type::Array(expected, expected_dimensions)) => {
@@ -1256,5 +1270,22 @@ fn coerce(value: Value, ty: &Type) -> Option<Value> {
             compatible(&ty, expected).then_some(Value::Array { ty, values })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod case_mapping_tests {
+    use super::single_case_mapping;
+
+    #[test]
+    fn single_character_case_changes_without_expanding() {
+        assert_eq!(single_case_mapping('a', true), Some('A' as u16));
+        assert_eq!(single_case_mapping('A', false), Some('a' as u16));
+    }
+
+    #[test]
+    fn multi_character_case_changes_keep_the_original_character() {
+        assert_eq!(single_case_mapping('ß', true), None);
+        assert_eq!(single_case_mapping('İ', false), None);
     }
 }
