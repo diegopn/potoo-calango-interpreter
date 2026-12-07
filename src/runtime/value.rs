@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::fmt::Write as _;
 use std::rc::Rc;
 
 use crate::ast::Type;
@@ -19,27 +20,34 @@ pub enum Value {
 
 impl Value {
     pub(crate) fn display(&self) -> String {
+        let mut output = String::new();
+        self.display_into(&mut output);
+        output
+    }
+
+    pub(crate) fn display_into(&self, output: &mut String) {
         match self {
-            Self::Integer(value) => value.to_string(),
-            Self::Real(value) => value.to_string(),
-            Self::Logical(value) => {
-                if *value {
-                    "verdadeiro".to_owned()
-                } else {
-                    "falso".to_owned()
-                }
+            Self::Integer(value) => write!(output, "{value}").expect("String writes cannot fail"),
+            Self::Real(value) => write!(output, "{value}").expect("String writes cannot fail"),
+            Self::Logical(true) => output.push_str("verdadeiro"),
+            Self::Logical(false) => output.push_str("falso"),
+            Self::Character(value) => {
+                output.push(char::from_u32(u32::from(*value)).unwrap_or('\u{fffd}'))
             }
-            Self::Character(value) => char::from_u32(u32::from(*value))
-                .unwrap_or('\u{fffd}')
-                .to_string(),
-            Self::Text(value) => value.clone(),
-            Self::Array { values, .. } => values
-                .borrow()
-                .iter()
-                .map(|value| value.borrow().display())
-                .collect::<Vec<_>>()
-                .join(", "),
-            Self::Unit => String::new(),
+            Self::Text(value) => output.push_str(value),
+            Self::Array { values, .. } => {
+                values
+                    .borrow()
+                    .iter()
+                    .enumerate()
+                    .for_each(|(index, value)| {
+                        if index > 0 {
+                            output.push_str(", ");
+                        }
+                        value.borrow().display_into(output);
+                    })
+            }
+            Self::Unit => {}
         }
     }
 
@@ -73,5 +81,29 @@ impl Value {
             }
             _ => false,
         }
+    }
+}
+
+#[cfg(test)]
+mod display_tests {
+    use super::*;
+
+    #[test]
+    fn display_into_preserves_array_format_without_intermediate_strings() {
+        let values = vec![
+            Rc::new(RefCell::new(Value::Integer(12))),
+            Rc::new(RefCell::new(Value::Text("á".to_owned()))),
+            Rc::new(RefCell::new(Value::Character(u16::from(b'!')))),
+        ];
+        let value = Value::Array {
+            ty: Type::Array(Box::new(Type::Integer), vec![Some(values.len())]),
+            values: Rc::new(RefCell::new(values)),
+        };
+        let mut output = "value=".to_owned();
+
+        value.display_into(&mut output);
+
+        assert_eq!(output, "value=12, á, !");
+        assert_eq!(value.display(), "12, á, !");
     }
 }

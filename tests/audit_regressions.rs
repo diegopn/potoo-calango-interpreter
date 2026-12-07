@@ -338,6 +338,16 @@ fn typed_function_call_returns_a_value() {
 }
 
 #[test]
+fn routine_reference_is_reused_across_repeated_calls() {
+    let program = "algoritmo teste;\nprocedimento incrementar(ref inteiro total)\ntotal = total + 1;\nfimProcedimento\nprincipal\ninteiro i, total;\ni = 0;\ntotal = 0;\nenquanto i < 25 faca\nincrementar(total);\ni = i + 1;\nfimEnquanto\nescreval(total);\nfimPrincipal\n";
+    let mut io = TestIo::default();
+
+    execute(program, &mut io).unwrap();
+
+    assert_eq!(io.output, "25\n");
+}
+
+#[test]
 fn arrays_can_be_declared_indexed_and_read() {
     let mut io = TestIo::default();
 

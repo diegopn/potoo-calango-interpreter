@@ -8,5 +8,8 @@ repository = "https://github.com/diegopn/potoo-calango-interpreter"
 readme = "README.md"
 description = "Rust interpreter for the Calango educational pseudolanguage"
 
+[profile.release]
+strip = "symbols"
+
 [lib]
 path = "src/lib.rs"

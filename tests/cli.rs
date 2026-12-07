@@ -1,8 +1,10 @@
 use std::{
     fs,
-    io::Write,
+    io::{Read, Write},
     process::{Command, Output, Stdio},
     sync::atomic::{AtomicU64, Ordering},
+    sync::mpsc,
+    time::Duration,
 };
 
 static NEXT_TEMP_FILE: AtomicU64 = AtomicU64::new(0);
@@ -59,6 +61,52 @@ fn routes_terminal_input_and_output() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(String::from_utf8_lossy(&output.stdout).contains("7"));
+}
+
+#[test]
+fn flushes_program_output_before_waiting_for_input() {
+    let unique = NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed);
+    let path =
+        std::env::temp_dir().join(format!("potoo-calango-{}-{unique}.clg", std::process::id()));
+    fs::write(
+        &path,
+        "algoritmo exemplo;\nprincipal\ninteiro valor;\nescreva(\"READY\");\nleia(valor);\nescreval(valor);\nfimPrincipal\n",
+    )
+    .unwrap();
+    let mut child = Command::new(CLI)
+        .arg(&path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut stdout = child.stdout.take().unwrap();
+    let (ready_sender, ready_receiver) = mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let mut output = Vec::new();
+        let mut ready = [0; 5];
+        let status = stdout.read_exact(&mut ready);
+        let _ = ready_sender.send(status.is_ok());
+        output.extend(ready);
+        stdout.read_to_end(&mut output).unwrap();
+        output
+    });
+
+    if ready_receiver.recv_timeout(Duration::from_secs(3)).is_err() {
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = fs::remove_file(&path);
+        panic!("program output was not flushed before input was requested");
+    }
+    stdin.write_all(b"42\n").unwrap();
+    drop(stdin);
+    let status = child.wait().unwrap();
+    let output = reader.join().unwrap();
+    let _ = fs::remove_file(path);
+
+    assert!(status.success());
+    assert_eq!(output, b"READY42\n");
 }
 
 #[test]
