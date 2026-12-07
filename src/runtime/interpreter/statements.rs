@@ -145,6 +145,23 @@ impl<'a> Interpreter<'a> {
                     })?;
                 }
             }
+            StatementKind::If { .. }
+            | StatementKind::While { .. }
+            | StatementKind::DoWhile { .. }
+            | StatementKind::For { .. }
+            | StatementKind::Choose { .. } => return self.execute_control_statement(statement),
+            StatementKind::Call { name, arguments } => {
+                let _ = self.call(name, arguments, statement)?;
+            }
+            StatementKind::Return(_) | StatementKind::Break => {
+                return self.execute_control_statement(statement);
+            }
+            StatementKind::ClearScreen => self.io.clear_screen(),
+        }
+        Ok(Flow::Continue)
+    }
+    fn execute_control_statement(&mut self, statement: &Statement) -> Result<Flow, Diagnostic> {
+        match &statement.kind {
             StatementKind::If {
                 branches,
                 otherwise,
@@ -293,9 +310,6 @@ impl<'a> Interpreter<'a> {
                 }
                 return self.block(otherwise);
             }
-            StatementKind::Call { name, arguments } => {
-                let _ = self.call(name, arguments, statement)?;
-            }
             StatementKind::Return(value) => {
                 return Ok(Flow::Return(
                     value
@@ -312,7 +326,7 @@ impl<'a> Interpreter<'a> {
                 }
                 return Ok(Flow::Break);
             }
-            StatementKind::ClearScreen => self.io.clear_screen(),
+            _ => unreachable!("statement dispatched to the wrong control-flow handler"),
         }
         Ok(Flow::Continue)
     }
