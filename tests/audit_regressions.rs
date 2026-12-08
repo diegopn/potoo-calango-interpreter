@@ -54,6 +54,45 @@ fn source(main: &str) -> String {
 }
 
 #[test]
+fn copia_extracts_an_inclusive_utf16_subrange() {
+    let mut io = TestIo::default();
+
+    execute(&source("escreval(copia(\"A😀B\", 3, 3));"), &mut io).unwrap();
+
+    assert_eq!(io.output, "B\n");
+}
+
+#[test]
+fn copia_rejects_a_subrange_that_splits_a_unicode_character() {
+    let diagnostics = execute(
+        &source("escreval(copia(\"😀\", 0, 0));"),
+        &mut TestIo::default(),
+    )
+    .unwrap_err();
+
+    assert!(
+        diagnostics[0]
+            .message
+            .contains("divide um caractere Unicode")
+    );
+}
+
+#[test]
+fn copia_rejects_an_end_position_outside_the_text() {
+    let diagnostics = execute(
+        &source("escreval(copia(\"A\", 1, 1));"),
+        &mut TestIo::default(),
+    )
+    .unwrap_err();
+
+    assert!(
+        diagnostics[0]
+            .message
+            .contains("posição final fora dos limites")
+    );
+}
+
+#[test]
 fn pi_is_available_without_arguments() {
     let mut io = TestIo::default();
 
@@ -296,6 +335,16 @@ fn typed_function_call_returns_a_value() {
     execute(program, &mut io).unwrap();
 
     assert_eq!(io.output, "42\n");
+}
+
+#[test]
+fn routine_reference_is_reused_across_repeated_calls() {
+    let program = "algoritmo teste;\nprocedimento incrementar(ref inteiro total)\ntotal = total + 1;\nfimProcedimento\nprincipal\ninteiro i, total;\ni = 0;\ntotal = 0;\nenquanto i < 25 faca\nincrementar(total);\ni = i + 1;\nfimEnquanto\nescreval(total);\nfimPrincipal\n";
+    let mut io = TestIo::default();
+
+    execute(program, &mut io).unwrap();
+
+    assert_eq!(io.output, "25\n");
 }
 
 #[test]

@@ -1,12 +1,15 @@
 [package]
 name = "potoo-calango-interpreter"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.93"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/diegopn/potoo-calango-interpreter"
 readme = "README.md"
 description = "Rust interpreter for the Calango educational pseudolanguage"
+
+[profile.release]
+strip = "symbols"
 
 [lib]
 path = "src/lib.rs"

@@ -69,13 +69,13 @@ The terminal runner provides standard input/output. It continues through debugge
 
 ## Install a prebuilt runner
 
-The v0.2.0 release provides native CLI packages for Linux x86_64 (GNU), Windows x86_64 (MSVC), Intel macOS x86_64, and Apple silicon macOS arm64. Download the archive for your system and `SHA256SUMS` from the [GitHub Releases page](https://github.com/diegopn/potoo-calango-interpreter/releases), then run the commands below from the folder containing both files. Each archive contains the `potoo-calango` executable and the repository license. Replace `example.clg` with the path to a source file; the release package does not include a sample file.
+The v0.3.0 release provides native CLI packages for Linux x86_64 (GNU), Windows x86_64 (MSVC), Intel macOS x86_64, and Apple silicon macOS arm64. Download the archive for your system and `SHA256SUMS` from the [GitHub Releases page](https://github.com/diegopn/potoo-calango-interpreter/releases), then run the commands below from the folder containing both files. Each archive contains the `potoo-calango` executable and the repository license. Replace `example.clg` with the path to a source file; the release package does not include a sample file.
 
 ### Linux x86_64 (GNU)
 
 ```sh
 set -euo pipefail
-asset="potoo-calango-interpreter-v0.2.0-x86_64-unknown-linux-gnu.tar.gz"
+asset="potoo-calango-interpreter-v0.3.0-x86_64-unknown-linux-gnu.tar.gz"
 grep -F "  $asset" SHA256SUMS | sha256sum --check -
 tar -xzf "$asset"
 mkdir -p "$HOME/.local/bin"
@@ -89,7 +89,7 @@ To keep the command available in new Linux sessions, add the `export PATH="$HOME
 ### Windows x86_64 (MSVC, PowerShell)
 
 ```powershell
-$archive = "potoo-calango-interpreter-v0.2.0-x86_64-pc-windows-msvc.zip"
+$archive = "potoo-calango-interpreter-v0.3.0-x86_64-pc-windows-msvc.zip"
 $line = Get-Content .\SHA256SUMS | Where-Object { $_.EndsWith("  $archive") } | Select-Object -First 1
 if (-not $line) { throw "No SHA256SUMS entry found for $archive" }
 $expected = ($line -split '\s+')[0]
@@ -98,17 +98,17 @@ if ($actual -ne $expected) { throw "SHA-256 mismatch for $archive" }
 $installDir = Join-Path $env:USERPROFILE ".local\bin"
 New-Item -ItemType Directory -Force $installDir | Out-Null
 Expand-Archive -LiteralPath $archive -DestinationPath $installDir
-$exe = Join-Path $installDir "potoo-calango-interpreter-v0.2.0-x86_64-pc-windows-msvc\potoo-calango.exe"
+$exe = Join-Path $installDir "potoo-calango-interpreter-v0.3.0-x86_64-pc-windows-msvc\potoo-calango.exe"
 & $exe .\example.clg
 ```
 
-To run `potoo-calango.exe` from any folder, add `$env:USERPROFILE\.local\bin\potoo-calango-interpreter-v0.2.0-x86_64-pc-windows-msvc` to your user `Path` environment variable in Windows Settings.
+To run `potoo-calango.exe` from any folder, add `$env:USERPROFILE\.local\bin\potoo-calango-interpreter-v0.3.0-x86_64-pc-windows-msvc` to your user `Path` environment variable in Windows Settings.
 
 ### Intel macOS x86_64
 
 ```sh
 set -euo pipefail
-asset="potoo-calango-interpreter-v0.2.0-x86_64-apple-darwin.tar.gz"
+asset="potoo-calango-interpreter-v0.3.0-x86_64-apple-darwin.tar.gz"
 grep -F "  $asset" SHA256SUMS | shasum -a 256 -c -
 tar -xzf "$asset"
 mkdir -p "$HOME/.local/bin"
@@ -121,7 +121,7 @@ potoo-calango example.clg
 
 ```sh
 set -euo pipefail
-asset="potoo-calango-interpreter-v0.2.0-aarch64-apple-darwin.tar.gz"
+asset="potoo-calango-interpreter-v0.3.0-aarch64-apple-darwin.tar.gz"
 grep -F "  $asset" SHA256SUMS | shasum -a 256 -c -
 tar -xzf "$asset"
 mkdir -p "$HOME/.local/bin"
@@ -137,7 +137,7 @@ On macOS, add the `export PATH="$HOME/.local/bin:$PATH"` line to `~/.zprofile` t
 With Rust 1.93 or later and network access, Cargo can install the command directly from its tagged source:
 
 ```sh
-cargo install --git https://github.com/diegopn/potoo-calango-interpreter.git --tag v0.2.0 --bin potoo-calango
+cargo install --git https://github.com/diegopn/potoo-calango-interpreter.git --tag v0.3.0 --bin potoo-calango
 ```
 
 ## Use as a Rust library
