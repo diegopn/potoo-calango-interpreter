@@ -23,6 +23,10 @@ impl<'a> Interpreter<'a> {
             self.stopped = true;
             return Ok(true);
         }
+        self.debug_statement(statement)
+    }
+
+    pub(super) fn debug_statement(&mut self, statement: &Statement) -> Result<bool, Diagnostic> {
         if self.io.is_debugging() || self.stepping {
             let pause_reason = Some(if self.stepping {
                 PauseReason::Step
@@ -200,6 +204,10 @@ impl<'a> Interpreter<'a> {
                         self.stopped = true;
                         break;
                     }
+                    if self.debug_statement(statement)? {
+                        self.loop_depth -= 1;
+                        return Ok(Flow::Stop);
+                    }
                 }
                 self.loop_depth -= 1;
                 if self.stopped {
@@ -208,11 +216,17 @@ impl<'a> Interpreter<'a> {
             }
             StatementKind::DoWhile { body, condition } => {
                 self.loop_depth += 1;
+                let mut revisiting = false;
                 loop {
                     if self.loop_tick(statement)? {
                         self.loop_depth -= 1;
                         return Ok(Flow::Stop);
                     }
+                    if revisiting && self.debug_statement(statement)? {
+                        self.loop_depth -= 1;
+                        return Ok(Flow::Stop);
+                    }
+                    revisiting = true;
                     match self.block(body)? {
                         Flow::Continue => {}
                         Flow::Break => break,
@@ -259,6 +273,7 @@ impl<'a> Interpreter<'a> {
                 }
                 self.loop_depth += 1;
                 let mut current = start;
+                let mut revisiting = false;
                 while if step > 0 {
                     current <= end
                 } else {
@@ -269,6 +284,11 @@ impl<'a> Interpreter<'a> {
                         return Ok(Flow::Stop);
                     }
                     *binding.cell.borrow_mut() = Value::Integer(current);
+                    if revisiting && self.debug_statement(statement)? {
+                        self.loop_depth -= 1;
+                        return Ok(Flow::Stop);
+                    }
+                    revisiting = true;
                     match self.block(body)? {
                         Flow::Continue => {}
                         Flow::Break => break,

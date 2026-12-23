@@ -55,6 +55,8 @@ The paths below are the current Rust source inventory. Responsibility is grouped
 
 The library surface and its host traits are defined in `src/lib.rs` and the modules it re-exports. Prefer the existing parse/check/execute entry points and host abstractions when embedding the interpreter. Host implementations may provide input, output, files, graphics, time, randomness, modules or other services only where the current API exposes them. Avoid global process state and keep host effects observable and testable.
 
+Debug events contain the statement location and the visible bindings in scope. Calls push a scope and restore the previous scope on return. Loop headers emit events on revisits during stepping, including when the body is empty. Cancellation is also polled during normal loop execution.
+
 ## Diagnostics and failure behavior
 
 - Syntax and analysis errors should identify the relevant source span or location where the current model supports it.
