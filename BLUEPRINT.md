@@ -4,7 +4,7 @@
 
 Implements Calango parsing and execution, including control flow, variables, functions, text built-ins and structured execution events. This document describes the current local implementation and the boundaries future changes should preserve. The interpreter remains an independent Rust crate; IDE adapters and cross-interpreter orchestration belong outside this repository.
 
-- Package: `potoo-calango-interpreter` `0.3.0`
+- Package: `potoo-calango-interpreter` `0.4.0`
 - License: `GPL-3.0-or-later`
 - Repository: https://github.com/diegopn/potoo-calango-interpreter
 - Executable target(s):

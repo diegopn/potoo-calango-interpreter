@@ -389,3 +389,84 @@ fn character_read_prompt_uses_character_data_type() {
     assert_eq!(io.input_requests, 1);
     assert_eq!(io.input_types, [DataType::Character]);
 }
+
+#[test]
+fn routine_cannot_read_caller_locals() {
+    let source = "algoritmo teste;\nprocedimento b()\nescreval(x);\nfimProcedimento\nprocedimento a()\ninteiro x;\nx = 42;\nb();\nfimProcedimento\nprincipal\na();\nfimPrincipal";
+    assert!(execute(source, &mut TestIo::default()).is_err());
+}
+
+#[test]
+fn equality_rejects_incompatible_operands() {
+    for expression in ["1 == verdadeiro", "1 != verdadeiro"] {
+        let diagnostics = execute(
+            &source(&format!("escreval({expression});")),
+            &mut TestIo::default(),
+        )
+        .unwrap_err();
+        assert_eq!(diagnostics[0].kind, DiagnosticKind::Type);
+    }
+    let mut io = TestIo::default();
+    execute(&source("escreval(1 == 1.0);"), &mut io).unwrap();
+    assert_eq!(io.output, "verdadeiro\n");
+}
+
+#[test]
+fn supplementary_characters_cannot_be_silently_truncated() {
+    let mut io = TestIo::default();
+    io.inputs.push_back("😀".into());
+    let diagnostics = execute(
+        &source("caracter c; leiaCaracter(c); escreval(c);"),
+        &mut io,
+    )
+    .unwrap_err();
+    assert!(diagnostics[0].message.contains("UTF-16"));
+    assert!(io.output.is_empty());
+    assert!(
+        execute(
+            &source("escreval(caracterTexto(\"😀\", 0));"),
+            &mut TestIo::default()
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn output_limit_is_checked_before_emitting_the_statement() {
+    let options = ExecutionOptions {
+        max_output_bytes: 4,
+        ..ExecutionOptions::default()
+    };
+    let mut io = TestIo::default();
+    let diagnostics =
+        execute_with_options(&source("escreval(\"abc\", \"def\");"), &mut io, options).unwrap_err();
+    assert!(diagnostics[0].message.contains("limite de saída"));
+    assert!(io.output.is_empty());
+}
+
+#[test]
+fn limits_apply_to_parameters_and_converted_arrays() {
+    let options = ExecutionOptions {
+        max_variable_slots: 0,
+        ..ExecutionOptions::default()
+    };
+    let program = "algoritmo teste; procedimento f(inteiro x) escreval(x); fimProcedimento principal f(7); fimPrincipal";
+    let diagnostics = execute_with_options(program, &mut TestIo::default(), options).unwrap_err();
+    assert!(diagnostics[0].message.contains("limite de variáveis"));
+
+    let options = ExecutionOptions {
+        max_array_length: 1,
+        ..ExecutionOptions::default()
+    };
+    let diagnostics = execute_with_options(
+        &source("escreval(tamanhoTexto(convCaractTexto(convTextoCaract(\"abc\"))));"),
+        &mut TestIo::default(),
+        options,
+    )
+    .unwrap_err();
+    assert!(
+        diagnostics[0]
+            .message
+            .contains("limite de tamanho de vetor")
+    );
+}

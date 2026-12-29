@@ -18,27 +18,7 @@ impl<'a> Interpreter<'a> {
                         expression.column,
                     )
                 })?,
-            ExpressionKind::Index(array, index) => {
-                let array = self.expression(array)?;
-                let Value::Array { values, .. } = array else {
-                    return Err(
-                        self.type_error_at("indexação exige um vetor ou matriz", expression)
-                    );
-                };
-                let index_value = self.expression(index)?;
-                let index = usize::try_from(self.integer(index_value, expression)?)
-                    .map_err(|_| self.runtime_error_at("índice fora dos limites", expression))?;
-                values
-                    .borrow()
-                    .get(index)
-                    .map(|value| value.borrow().clone())
-                    .ok_or_else(|| {
-                        self.runtime_error_at(
-                            format!("índice {index} fora dos limites"),
-                            expression,
-                        )
-                    })?
-            }
+            ExpressionKind::Index(..) => self.index_chain(expression)?,
             ExpressionKind::Call { name, arguments } => {
                 if self
                     .routines
@@ -68,27 +48,7 @@ impl<'a> Interpreter<'a> {
                     _ => return Err(self.type_error_at("operador unário desconhecido", expression)),
                 }
             }
-            ExpressionKind::Binary {
-                left,
-                operator,
-                right,
-            } => {
-                let left_value = self.expression(left)?;
-                if matches!(
-                    (operator.as_str(), &left_value),
-                    ("e", Value::Logical(false))
-                ) {
-                    Value::Logical(false)
-                } else if matches!(
-                    (operator.as_str(), &left_value),
-                    ("ou", Value::Logical(true))
-                ) {
-                    Value::Logical(true)
-                } else {
-                    let right_value = self.expression(right)?;
-                    self.binary(left_value, operator, right_value, expression)?
-                }
-            }
+            ExpressionKind::Binary { .. } => self.binary_chain(expression)?,
             ExpressionKind::Formatted {
                 value,
                 width,
@@ -121,6 +81,68 @@ impl<'a> Interpreter<'a> {
         Ok(value)
     }
 
+    fn index_chain(&mut self, expression: &Expression) -> Result<Value, Diagnostic> {
+        let mut pending = Vec::new();
+        let mut current = expression;
+        while let ExpressionKind::Index(array, _) = &current.kind {
+            pending.push(current);
+            current = array;
+        }
+        let mut value = self.expression(current)?;
+        for current in pending.into_iter().rev() {
+            let ExpressionKind::Index(_, index) = &current.kind else {
+                unreachable!();
+            };
+            let Value::Array { values, .. } = value else {
+                return Err(self.type_error_at("indexação exige um vetor ou matriz", current));
+            };
+            let index_value = self.expression(index)?;
+            let index = usize::try_from(self.integer(index_value, current)?)
+                .map_err(|_| self.runtime_error_at("índice fora dos limites", current))?;
+            value = values
+                .borrow()
+                .get(index)
+                .map(|value| value.borrow().clone())
+                .ok_or_else(|| {
+                    self.runtime_error_at(format!("índice {index} fora dos limites"), current)
+                })?;
+            if matches!(&value, Value::Text(text) if text.len() > self.options.max_string_bytes) {
+                return Err(self.runtime_error_at("limite de tamanho de texto excedido", current));
+            }
+        }
+        Ok(value)
+    }
+
+    fn binary_chain(&mut self, expression: &Expression) -> Result<Value, Diagnostic> {
+        let mut pending = Vec::new();
+        let mut current = expression;
+        while let ExpressionKind::Binary { left, .. } = &current.kind {
+            pending.push(current);
+            current = left;
+        }
+        let mut value = self.expression(current)?;
+        for current in pending.into_iter().rev() {
+            let ExpressionKind::Binary {
+                operator, right, ..
+            } = &current.kind
+            else {
+                unreachable!();
+            };
+            if matches!(
+                (operator.as_str(), &value),
+                ("e", Value::Logical(false)) | ("ou", Value::Logical(true))
+            ) {
+                continue;
+            }
+            let right = self.expression(right)?;
+            value = self.binary(value, operator, right, current)?;
+            if matches!(&value, Value::Text(text) if text.len() > self.options.max_string_bytes) {
+                return Err(self.runtime_error_at("limite de tamanho de texto excedido", current));
+            }
+        }
+        Ok(value)
+    }
+
     pub(super) fn binary(
         &self,
         left: Value,
@@ -141,6 +163,19 @@ impl<'a> Interpreter<'a> {
                         "textos devem ser comparados com 'comparaTexto'",
                         expression,
                     ));
+                }
+                let compatible = match (&left, &right) {
+                    (Value::Integer(_) | Value::Real(_), Value::Integer(_) | Value::Real(_))
+                    | (Value::Logical(_), Value::Logical(_))
+                    | (Value::Character(_), Value::Character(_))
+                    | (Value::Unit, Value::Unit) => true,
+                    (Value::Array { ty: left, .. }, Value::Array { ty: right, .. }) => {
+                        left == right
+                    }
+                    _ => false,
+                };
+                if !compatible {
+                    return Err(error());
                 }
                 Ok(Value::Logical(if operator == "!=" {
                     !left.same(&right)

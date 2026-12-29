@@ -89,9 +89,36 @@ impl<'a> Interpreter<'a> {
                             self.type_error_at("não é possível escrever um vetor", expression)
                         );
                     }
-                    value.display_into(&mut output);
+                    if matches!(&value, Value::Character(unit) if (0xd800..=0xdfff).contains(unit))
+                    {
+                        return Err(self.type_error_at("caractere Unicode incompleto", expression));
+                    }
+                    let rendered;
+                    let text = match &value {
+                        Value::Text(text) => text.as_str(),
+                        _ => {
+                            rendered = value.display();
+                            &rendered
+                        }
+                    };
+                    let remaining = self
+                        .options
+                        .max_output_bytes
+                        .saturating_sub(self.output_bytes);
+                    if text.len() > remaining.saturating_sub(output.len()) {
+                        return Err(self.runtime_error("limite de saída excedido", statement));
+                    }
+                    output.push_str(text);
                 }
                 if *newline {
+                    if output.len()
+                        >= self
+                            .options
+                            .max_output_bytes
+                            .saturating_sub(self.output_bytes)
+                    {
+                        return Err(self.runtime_error("limite de saída excedido", statement));
+                    }
                     output.push('\n');
                 }
                 self.write(&output, statement)?;
@@ -271,6 +298,7 @@ impl<'a> Interpreter<'a> {
                 if binding.ty != Type::Integer {
                     return Err(self.type_error("a variável de 'para' deve ser inteira", statement));
                 }
+                *binding.cell.borrow_mut() = Value::Integer(start);
                 self.loop_depth += 1;
                 let mut current = start;
                 let mut revisiting = false;
@@ -304,7 +332,13 @@ impl<'a> Interpreter<'a> {
                     if self.stopped {
                         break;
                     }
-                    let Some(next) = current.checked_add(step) else {
+                    let Value::Integer(value) = *binding.cell.borrow() else {
+                        self.loop_depth -= 1;
+                        return Err(
+                            self.type_error("a variável de 'para' deve ser inteira", statement)
+                        );
+                    };
+                    let Some(next) = value.checked_add(step) else {
                         break;
                     };
                     if (step > 0 && next > end) || (step < 0 && next < end) {

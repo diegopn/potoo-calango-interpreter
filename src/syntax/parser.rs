@@ -33,7 +33,7 @@ impl Parser {
         Self {
             tokens,
             index: 0,
-            max_depth: max_depth.max(1),
+            max_depth: max_depth.clamp(1, 64),
             depth: 0,
         }
     }
@@ -200,11 +200,11 @@ impl Parser {
         while self.match_symbol("[") {
             let index = self.expression()?;
             self.expect_symbol("]")?;
-            target = Expression {
+            target = self.checked_expression(Expression {
                 kind: ExpressionKind::Index(Box::new(target), Box::new(index)),
                 line,
                 column,
-            };
+            })?;
         }
         self.expect_symbol("=")?;
         let value = self.expression()?;

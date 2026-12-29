@@ -1,6 +1,48 @@
 use super::*;
 
+fn expression_depth_exceeds(root: &Expression, limit: usize) -> bool {
+    let mut pending = vec![(root, 1)];
+    while let Some((expression, depth)) = pending.pop() {
+        if depth > limit {
+            return true;
+        }
+        match &expression.kind {
+            ExpressionKind::Index(base, index) => {
+                pending.push((base, depth + 1));
+                pending.push((index, depth + 1));
+            }
+            ExpressionKind::Call { arguments, .. } => {
+                pending.extend(arguments.iter().map(|argument| (argument, depth + 1)))
+            }
+            ExpressionKind::Unary { operand, .. } => pending.push((operand, depth + 1)),
+            ExpressionKind::Binary { left, right, .. } => {
+                pending.push((left, depth + 1));
+                pending.push((right, depth + 1));
+            }
+            ExpressionKind::Formatted { value, .. } => pending.push((value, depth + 1)),
+            _ => {}
+        }
+    }
+    false
+}
+
 impl Parser {
+    pub(super) fn checked_expression(
+        &self,
+        expression: Expression,
+    ) -> Result<Expression, Vec<Diagnostic>> {
+        if expression_depth_exceeds(&expression, self.max_depth) {
+            Err(vec![Diagnostic::new(
+                DiagnosticKind::Syntax,
+                "expressão excede o limite de profundidade",
+                expression.line,
+                expression.column,
+            )])
+        } else {
+            Ok(expression)
+        }
+    }
+
     pub(super) fn condition(&mut self) -> Result<Expression, Vec<Diagnostic>> {
         if self.match_symbol("(") {
             let expression = self.expression()?;
@@ -59,7 +101,7 @@ impl Parser {
                 } else {
                     None
                 };
-                left = Expression {
+                left = self.checked_expression(Expression {
                     line: left.line,
                     column: left.column,
                     kind: ExpressionKind::Formatted {
@@ -67,7 +109,7 @@ impl Parser {
                         width,
                         decimals,
                     },
-                };
+                })?;
                 continue;
             }
             let Some((operator, precedence)) = self.binary_operator() else {
@@ -78,7 +120,7 @@ impl Parser {
             }
             self.advance();
             let right = self.expression_with_precedence(precedence + 1)?;
-            left = Expression {
+            left = self.checked_expression(Expression {
                 line: left.line,
                 column: left.column,
                 kind: ExpressionKind::Binary {
@@ -86,7 +128,7 @@ impl Parser {
                     operator,
                     right: Box::new(right),
                 },
-            };
+            })?;
         }
         self.depth -= 1;
         Ok(left)
@@ -206,13 +248,14 @@ impl Parser {
         while self.match_symbol("[") {
             let index = self.expression()?;
             self.expect_symbol("]")?;
-            expression = Expression {
-                kind: ExpressionKind::Index(Box::new(expression.clone()), Box::new(index)),
-                line: expression.line,
-                column: expression.column,
-            };
+            let (line, column) = (expression.line, expression.column);
+            expression = self.checked_expression(Expression {
+                kind: ExpressionKind::Index(Box::new(expression), Box::new(index)),
+                line,
+                column,
+            })?;
         }
-        Ok(expression)
+        self.checked_expression(expression)
     }
 
     pub(super) fn call_arguments(&mut self) -> Result<Vec<Expression>, Vec<Diagnostic>> {

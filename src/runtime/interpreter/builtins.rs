@@ -95,10 +95,14 @@ impl<'a> Interpreter<'a> {
                     .as_integer()
                     .and_then(|index| usize::try_from(index).ok())
                     .ok_or_else(|| self.error_at("índice de texto inválido", at))?;
-                text.encode_utf16()
+                let unit = text
+                    .encode_utf16()
                     .nth(index)
-                    .map(Value::Character)
-                    .ok_or_else(|| self.error_at("índice de texto fora dos limites", at))
+                    .ok_or_else(|| self.error_at("índice de texto fora dos limites", at))?;
+                if (0xd800..=0xdfff).contains(&unit) {
+                    return Err(self.error_at("índice divide um caractere Unicode", at));
+                }
+                Ok(Value::Character(unit))
             }
             "convCaractTexto" => {
                 arity(1)?;
@@ -124,6 +128,9 @@ impl<'a> Interpreter<'a> {
                 arity(1)?;
                 match args.remove(0) {
                     Value::Text(value) => {
+                        if value.encode_utf16().count() > self.options.max_array_length {
+                            return Err(self.error_at("limite de tamanho de vetor excedido", at));
+                        }
                         let characters = value
                             .encode_utf16()
                             .map(|character| Rc::new(RefCell::new(Value::Character(character))))
