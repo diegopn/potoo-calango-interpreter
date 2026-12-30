@@ -1,0 +1,78 @@
+/// Canonical assignment operator used in editor explanations.
+pub const ASSIGNMENT_OPERATOR: &str = "=";
+
+pub const LANGUAGE_KEYWORDS: &[&str] = &[
+    "algoritmo",
+    "principal",
+    "fimPrincipal",
+    "inteiro",
+    "real",
+    "logico",
+    "caracter",
+    "texto",
+    "funcao",
+    "fimFuncao",
+    "procedimento",
+    "fimProcedimento",
+    "ref",
+    "retorna",
+    "se",
+    "entao",
+    "senao",
+    "senaoSe",
+    "fimSe",
+    "escolha",
+    "caso",
+    "outroCaso",
+    "fimEscolha",
+    "para",
+    "de",
+    "ate",
+    "passo",
+    "faca",
+    "fimPara",
+    "enquanto",
+    "fimEnquanto",
+    "interrompa",
+    "escreva",
+    "escreval",
+    "leia",
+    "leiaCaracter",
+    "verdadeiro",
+    "falso",
+    "e",
+    "ou",
+    "nao",
+    "mod",
+];
+
+pub const BUILTINS: &[&str] = &[
+    "limpaTela",
+    "abs",
+    "absoluto",
+    "aleatorio",
+    "asciiCaracter",
+    "caracterAscii",
+    "caracterTexto",
+    "comparaTexto",
+    "convCaractTexto",
+    "convTextoCaract",
+    "copia",
+    "exp",
+    "maiusculo",
+    "maiusculoCaracter",
+    "minusculo",
+    "minusculoCaracter",
+    "pi",
+    "raizQuadrada",
+    "tamanhoTexto",
+];
+
+/// Whether an output command terminates the line, as used by the parser.
+pub fn editor_output_line_break(name: &str) -> Option<bool> {
+    match name {
+        "escreva" => Some(false),
+        "escreval" => Some(true),
+        _ => None,
+    }
+}

@@ -77,7 +77,13 @@ impl Parser {
     }
 
     pub(super) fn expression(&mut self) -> Result<Expression, Vec<Diagnostic>> {
-        self.expression_with_precedence(1)
+        let start = self.current().range.start;
+        let expression = self.expression_with_precedence(1)?;
+        let end = self.previous().range.end;
+        if let Some(ranges) = &mut self.expression_ranges {
+            ranges.insert((expression.line, expression.column), start..end);
+        }
+        Ok(expression)
     }
 
     pub(super) fn expression_with_precedence(
@@ -119,6 +125,9 @@ impl Parser {
                 break;
             }
             self.advance();
+            if self.check_symbol("+") || self.check_symbol("-") {
+                return Err(vec![self.error("use parênteses ao aplicar sinal após um operador binário, por exemplo 3 + (-2)")]);
+            }
             let right = self.expression_with_precedence(precedence + 1)?;
             left = self.checked_expression(Expression {
                 line: left.line,

@@ -21,11 +21,36 @@ pub fn parse_with_options(
     Parser::new(tokens, options.max_parse_depth).program()
 }
 
+/// Completes only conditionals and the main block in an executable debug prefix.
+/// Open loops, routines and incomplete expressions are rejected. This parses source
+/// without executing it or invoking a host.
+pub fn complete_debug_prefix(prefix: &str) -> Option<String> {
+    if prefix.trim().is_empty() {
+        return Some(String::new());
+    }
+    let tokens = lexer::lex(prefix).ok()?;
+    let mut parser = Parser::new(tokens, ExecutionOptions::default().max_parse_depth);
+    parser.debug_prefix = true;
+    parser.program().ok()?;
+    let mut completed = prefix.to_owned();
+    for word in parser.closed_words {
+        if !completed.ends_with(['\n', '\r']) {
+            completed.push('\n');
+        }
+        completed.push_str(&word);
+    }
+    parse(&completed).ok()?;
+    Some(completed)
+}
+
 struct Parser {
     tokens: Vec<Token>,
     index: usize,
     max_depth: usize,
     depth: usize,
+    debug_prefix: bool,
+    closed_words: Vec<String>,
+    expression_ranges: Option<std::collections::HashMap<(usize, usize), std::ops::Range<usize>>>,
 }
 
 impl Parser {
@@ -35,10 +60,13 @@ impl Parser {
             index: 0,
             max_depth: max_depth.clamp(1, 64),
             depth: 0,
+            debug_prefix: false,
+            closed_words: Vec::new(),
+            expression_ranges: None,
         }
     }
 
-    fn program(mut self) -> Result<Program, Vec<Diagnostic>> {
+    fn program(&mut self) -> Result<Program, Vec<Diagnostic>> {
         self.expect_word("algoritmo")?;
         let (name, _, _) = self.expect_identifier()?;
         self.expect_symbol(";")?;
@@ -94,6 +122,13 @@ impl Parser {
             statements.push(self.statement()?);
         }
         if self.is_end() {
+            if self.debug_prefix
+                && terminators
+                    .iter()
+                    .any(|word| matches!(*word, "fimSe" | "fimPrincipal"))
+            {
+                return Ok(statements);
+            }
             return Err(vec![self.error(format!(
                 "esperado {} antes do fim do arquivo",
                 terminators.join(" ou ")
@@ -119,14 +154,12 @@ impl Parser {
         let start = self.current().clone();
         let kind = if self.is_type_word() {
             StatementKind::Declare(self.declaration()?)
-        } else if self.match_word("escreva") {
+        } else if let TokenKind::Word(word) = &self.current().kind
+            && let Some(newline) = crate::editor_output_line_break(word)
+        {
+            self.advance();
             StatementKind::Write {
-                newline: false,
-                values: self.expression_arguments()?,
-            }
-        } else if self.match_word("escreval") {
-            StatementKind::Write {
-                newline: true,
+                newline,
                 values: self.expression_arguments()?,
             }
         } else if self.match_word("leia") {
@@ -184,6 +217,7 @@ impl Parser {
     }
 
     fn assignment_or_call(&mut self) -> Result<StatementKind, Vec<Diagnostic>> {
+        let start = self.current().range.start;
         let (name, line, column) = self.expect_identifier()?;
         let target = Expression {
             kind: ExpressionKind::Variable(name.clone()),
@@ -205,6 +239,10 @@ impl Parser {
                 line,
                 column,
             })?;
+        }
+        let end = self.previous().range.end;
+        if let Some(ranges) = &mut self.expression_ranges {
+            ranges.insert((line, column), start..end);
         }
         self.expect_symbol("=")?;
         let value = self.expression()?;
@@ -234,6 +272,9 @@ impl Parser {
 
     fn expect_word(&mut self, word: &str) -> Result<(), Vec<Diagnostic>> {
         if self.match_word(word) {
+            Ok(())
+        } else if self.debug_prefix && self.is_end() && matches!(word, "fimSe" | "fimPrincipal") {
+            self.closed_words.push(word.to_owned());
             Ok(())
         } else {
             Err(vec![self.error(format!("esperado '{word}'"))])
@@ -305,4 +346,19 @@ impl Parser {
             self.current().column,
         )
     }
+}
+
+// The editor needs original expression text, including grouping and whitespace.
+// The regular parser does not allocate the optional range table.
+pub(crate) fn parse_with_expression_ranges(
+    source: &str,
+) -> Option<(
+    Program,
+    std::collections::HashMap<(usize, usize), std::ops::Range<usize>>,
+)> {
+    let tokens = lexer::lex(source).ok()?;
+    let mut parser = Parser::new(tokens, ExecutionOptions::default().max_parse_depth);
+    parser.expression_ranges = Some(std::collections::HashMap::new());
+    let program = parser.program().ok()?;
+    Some((program, parser.expression_ranges?))
 }
