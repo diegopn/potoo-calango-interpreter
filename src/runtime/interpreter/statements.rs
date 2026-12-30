@@ -58,7 +58,8 @@ impl<'a> Interpreter<'a> {
 
     pub(super) fn visible_variables(&self) -> Vec<VariableSnapshot> {
         let mut visible = BTreeMap::new();
-        for scope in &self.scopes {
+        // Lookup sees only the global scope and the current call.
+        for scope in self.scopes.first().into_iter().chain(self.scopes.last().filter(|_| self.scopes.len() > 1)) {
             for (name, binding) in scope {
                 visible.insert(name.clone(), binding.cell.borrow().display());
             }
