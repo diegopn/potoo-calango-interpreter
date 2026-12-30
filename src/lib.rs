@@ -20,13 +20,19 @@ pub(crate) use runtime::{interpreter, value};
 pub use syntax::ast;
 pub(crate) use syntax::{lexer, parser};
 
-pub use editor_analysis::{EditorCall, EditorConstruct, EditorDimension, EditorLineAnalysis, EditorSymbol, editor_line};
-pub use editor_identifiers::editor_identifiers;
+pub use editor_analysis::{
+    EditorCall, EditorConstruct, EditorDimension, EditorLineAnalysis, EditorSymbol, editor_line,
+};
 pub use editor_expression::{EditorExpression, editor_expression};
-pub use editor_regions::{SourceRegion, SourceRegionKind, editor_regions, editor_unclosed_comment_line};
+pub use editor_identifiers::editor_identifiers;
+pub use editor_regions::{
+    SourceRegion, SourceRegionKind, editor_regions, editor_unclosed_comment_line,
+};
 pub use editor_tokens::{EditorToken, EditorTokenKind, editor_tokens};
 pub use interpreter::{execute, execute_with_options};
-pub use language_info::{ASSIGNMENT_OPERATOR, BUILTINS, LANGUAGE_KEYWORDS, editor_output_line_break};
+pub use language_info::{
+    ASSIGNMENT_OPERATOR, BUILTINS, LANGUAGE_KEYWORDS, editor_output_line_break,
+};
 pub use parser::{complete_debug_prefix, parse, parse_with_options};
 pub use statement_range::statement_range;
 pub use value::Value;
