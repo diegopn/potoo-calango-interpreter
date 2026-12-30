@@ -23,6 +23,10 @@ impl<'a> Interpreter<'a> {
             self.stopped = true;
             return Ok(true);
         }
+        self.debug_statement(statement)
+    }
+
+    pub(super) fn debug_statement(&mut self, statement: &Statement) -> Result<bool, Diagnostic> {
         if self.io.is_debugging() || self.stepping {
             let pause_reason = Some(if self.stepping {
                 PauseReason::Step
@@ -54,7 +58,13 @@ impl<'a> Interpreter<'a> {
 
     pub(super) fn visible_variables(&self) -> Vec<VariableSnapshot> {
         let mut visible = BTreeMap::new();
-        for scope in &self.scopes {
+        // Lookup sees only the global scope and the current call.
+        for scope in self
+            .scopes
+            .first()
+            .into_iter()
+            .chain(self.scopes.last().filter(|_| self.scopes.len() > 1))
+        {
             for (name, binding) in scope {
                 visible.insert(name.clone(), binding.cell.borrow().display());
             }
@@ -85,9 +95,36 @@ impl<'a> Interpreter<'a> {
                             self.type_error_at("não é possível escrever um vetor", expression)
                         );
                     }
-                    value.display_into(&mut output);
+                    if matches!(&value, Value::Character(unit) if (0xd800..=0xdfff).contains(unit))
+                    {
+                        return Err(self.type_error_at("caractere Unicode incompleto", expression));
+                    }
+                    let rendered;
+                    let text = match &value {
+                        Value::Text(text) => text.as_str(),
+                        _ => {
+                            rendered = value.display();
+                            &rendered
+                        }
+                    };
+                    let remaining = self
+                        .options
+                        .max_output_bytes
+                        .saturating_sub(self.output_bytes);
+                    if text.len() > remaining.saturating_sub(output.len()) {
+                        return Err(self.runtime_error("limite de saída excedido", statement));
+                    }
+                    output.push_str(text);
                 }
                 if *newline {
+                    if output.len()
+                        >= self
+                            .options
+                            .max_output_bytes
+                            .saturating_sub(self.output_bytes)
+                    {
+                        return Err(self.runtime_error("limite de saída excedido", statement));
+                    }
                     output.push('\n');
                 }
                 self.write(&output, statement)?;
@@ -200,6 +237,10 @@ impl<'a> Interpreter<'a> {
                         self.stopped = true;
                         break;
                     }
+                    if self.debug_statement(statement)? {
+                        self.loop_depth -= 1;
+                        return Ok(Flow::Stop);
+                    }
                 }
                 self.loop_depth -= 1;
                 if self.stopped {
@@ -208,11 +249,17 @@ impl<'a> Interpreter<'a> {
             }
             StatementKind::DoWhile { body, condition } => {
                 self.loop_depth += 1;
+                let mut revisiting = false;
                 loop {
                     if self.loop_tick(statement)? {
                         self.loop_depth -= 1;
                         return Ok(Flow::Stop);
                     }
+                    if revisiting && self.debug_statement(statement)? {
+                        self.loop_depth -= 1;
+                        return Ok(Flow::Stop);
+                    }
+                    revisiting = true;
                     match self.block(body)? {
                         Flow::Continue => {}
                         Flow::Break => break,
@@ -257,8 +304,10 @@ impl<'a> Interpreter<'a> {
                 if binding.ty != Type::Integer {
                     return Err(self.type_error("a variável de 'para' deve ser inteira", statement));
                 }
+                *binding.cell.borrow_mut() = Value::Integer(start);
                 self.loop_depth += 1;
                 let mut current = start;
+                let mut revisiting = false;
                 while if step > 0 {
                     current <= end
                 } else {
@@ -269,6 +318,11 @@ impl<'a> Interpreter<'a> {
                         return Ok(Flow::Stop);
                     }
                     *binding.cell.borrow_mut() = Value::Integer(current);
+                    if revisiting && self.debug_statement(statement)? {
+                        self.loop_depth -= 1;
+                        return Ok(Flow::Stop);
+                    }
+                    revisiting = true;
                     match self.block(body)? {
                         Flow::Continue => {}
                         Flow::Break => break,
@@ -284,7 +338,13 @@ impl<'a> Interpreter<'a> {
                     if self.stopped {
                         break;
                     }
-                    let Some(next) = current.checked_add(step) else {
+                    let Value::Integer(value) = *binding.cell.borrow() else {
+                        self.loop_depth -= 1;
+                        return Err(
+                            self.type_error("a variável de 'para' deve ser inteira", statement)
+                        );
+                    };
+                    let Some(next) = value.checked_add(step) else {
                         break;
                     };
                     if (step > 0 && next > end) || (step < 0 && next < end) {

@@ -115,3 +115,31 @@ fn reports_source_diagnostics_with_a_failure_status() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("1:1"));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn reports_a_failed_stdout_device() {
+    let unique = NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!(
+        "potoo-calango-full-{}-{unique}.clg",
+        std::process::id()
+    ));
+    fs::write(
+        &path,
+        "algoritmo teste; principal escreval(\"abc\"); fimPrincipal",
+    )
+    .unwrap();
+    let full = fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .unwrap();
+    let output = Command::new(CLI)
+        .arg(&path)
+        .stdout(Stdio::from(full))
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+    fs::remove_file(path).unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot write standard output"));
+}

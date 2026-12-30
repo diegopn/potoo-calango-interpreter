@@ -1,4 +1,6 @@
 use crate::{Diagnostic, DiagnosticKind};
+use std::cell::Cell;
+use std::ops::Range;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TokenKind {
@@ -16,6 +18,7 @@ pub(crate) struct Token {
     pub(crate) kind: TokenKind,
     pub(crate) line: usize,
     pub(crate) column: usize,
+    pub(crate) range: Range<usize>,
 }
 
 impl Token {
@@ -29,7 +32,17 @@ impl Token {
 }
 
 pub(crate) fn lex(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
-    Lexer::new(source).run()
+    let (tokens, errors) = Lexer::new(source).scan();
+    if errors.is_empty() {
+        Ok(tokens)
+    } else {
+        Err(errors)
+    }
+}
+
+/// Tokenizes for editor recovery, retaining invalid characters as tokens.
+pub(crate) fn lex_for_editor(source: &str) -> Vec<Token> {
+    Lexer::new(source).scan().0
 }
 
 struct Lexer<'a> {
@@ -39,6 +52,10 @@ struct Lexer<'a> {
     column: usize,
     errors: Vec<Diagnostic>,
     tokens: Vec<Token>,
+    token_start: usize,
+    cancelled: Option<&'a dyn Fn() -> bool>,
+    next_check: Cell<usize>,
+    stopped: Cell<bool>,
 }
 
 impl<'a> Lexer<'a> {
@@ -50,11 +67,17 @@ impl<'a> Lexer<'a> {
             column: 1,
             errors: Vec::new(),
             tokens: Vec::new(),
+            token_start: 0,
+            cancelled: None,
+            next_check: Cell::new(0),
+            stopped: Cell::new(false),
         }
     }
 
-    fn run(mut self) -> Result<Vec<Token>, Vec<Diagnostic>> {
+    fn scan(mut self) -> (Vec<Token>, Vec<Diagnostic>) {
         while let Some(character) = self.peek(0) {
+            self.token_start = self.index;
+            let tokens_before = self.tokens.len();
             if matches!(character, ' ' | '\t') {
                 self.skip_horizontal_whitespace();
             } else if character.is_whitespace() {
@@ -74,17 +97,20 @@ impl<'a> Lexer<'a> {
             } else {
                 self.symbol();
             }
+            if matches!(character, '"' | '\'')
+                && self.tokens.len() == tokens_before
+                && self.index > self.token_start
+            {
+                self.push(TokenKind::Symbol(String::new()), self.line, self.column);
+            }
         }
         self.tokens.push(Token {
             kind: TokenKind::End,
             line: self.line,
             column: self.column,
+            range: self.index..self.index,
         });
-        if self.errors.is_empty() {
-            Ok(self.tokens)
-        } else {
-            Err(self.errors)
-        }
+        (self.tokens, self.errors)
     }
 
     fn skip_horizontal_whitespace(&mut self) {
@@ -98,6 +124,18 @@ impl<'a> Lexer<'a> {
     }
 
     fn peek(&self, offset: usize) -> Option<char> {
+        if self.stopped.get() {
+            return None;
+        }
+        if let Some(cancelled) = self.cancelled
+            && self.index >= self.next_check.get()
+        {
+            if cancelled() {
+                self.stopped.set(true);
+                return None;
+            }
+            self.next_check.set(self.index.saturating_add(4096));
+        }
         self.source.get(self.index..)?.chars().nth(offset)
     }
 
@@ -114,7 +152,12 @@ impl<'a> Lexer<'a> {
     }
 
     fn push(&mut self, kind: TokenKind, line: usize, column: usize) {
-        self.tokens.push(Token { kind, line, column });
+        self.tokens.push(Token {
+            kind,
+            line,
+            column,
+            range: self.token_start..self.index,
+        });
     }
 
     fn error(&mut self, message: impl Into<String>, line: usize, column: usize) {
@@ -327,6 +370,7 @@ impl<'a> Lexer<'a> {
             self.push(TokenKind::Symbol(character.to_string()), line, column);
         } else {
             self.error(format!("caractere inesperado '{character}'"), line, column);
+            self.push(TokenKind::Symbol(character.to_string()), line, column);
         }
     }
 }
@@ -342,4 +386,74 @@ mod tests {
         assert!(matches!(&tokens[0].kind, TokenKind::Text(text) if text == "ação"));
         assert_eq!(tokens.last().expect("EOF token should exist").column, 7);
     }
+}
+
+/// Visits the same quoted and comment forms used by the lexer, even if incomplete.
+pub(crate) fn visit_regions(
+    source: &str,
+    cancelled: &dyn Fn() -> bool,
+    mut visit: impl FnMut(Range<usize>, bool, bool),
+) -> bool {
+    let mut lexer = Lexer::new(source);
+    lexer.cancelled = Some(cancelled);
+    while let Some(character) = lexer.peek(0) {
+        let start = lexer.index;
+        let literal = match character {
+            '"' => {
+                lexer.quoted_text();
+                true
+            }
+            '\'' => {
+                lexer.quoted_character();
+                true
+            }
+            '/' if lexer.peek(1) == Some('/') => {
+                lexer.line_comment();
+                false
+            }
+            '/' if lexer.peek(1) == Some('*') => {
+                lexer.block_comment();
+                false
+            }
+            _ => {
+                lexer.advance();
+                continue;
+            }
+        };
+        let mut end = lexer.index;
+        if literal
+            && source
+                .get(start..end)
+                .is_some_and(|text| text.ends_with('\n'))
+        {
+            end -= 1;
+        }
+        let closed = if literal {
+            lexer.errors.is_empty() && !lexer.tokens.is_empty()
+        } else {
+            source[start..end].starts_with("/*")
+                && source[start..end].ends_with("*/")
+                && end.saturating_sub(start) >= 4
+        };
+        if end > start {
+            visit(start..end, literal, closed);
+        }
+        lexer.tokens.clear();
+        lexer.errors.clear();
+    }
+    !lexer.stopped.get() && !cancelled()
+}
+
+pub(crate) fn lex_for_editor_cancelled(
+    source: &str,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<Vec<Token>> {
+    let mut lexer = Lexer::new(source);
+    lexer.cancelled = Some(cancelled);
+    let (tokens, _) = lexer.scan();
+    (!cancelled()
+        && tokens
+            .last()
+            .is_some_and(|token| token.range.start == source.len()))
+    .then_some(tokens)
 }

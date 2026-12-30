@@ -1,14 +1,40 @@
 #![doc = include_str!("../README.md")]
 
+mod call_arguments;
+mod constant_indices;
+mod editor_analysis;
+mod editor_expression;
+mod editor_identifiers;
+mod editor_regions;
+mod editor_tokens;
+mod language_info;
 mod runtime;
+mod statement_range;
 mod syntax;
 
+pub use call_arguments::call_arguments;
+pub use constant_indices::{
+    ConstantCondition, ConstantIndexViolation, constant_conditions, constant_index_violations,
+};
 pub(crate) use runtime::{interpreter, value};
 pub use syntax::ast;
 pub(crate) use syntax::{lexer, parser};
 
+pub use editor_analysis::{
+    EditorCall, EditorConstruct, EditorDimension, EditorLineAnalysis, EditorSymbol, editor_line,
+};
+pub use editor_expression::{EditorExpression, editor_expression};
+pub use editor_identifiers::editor_identifiers;
+pub use editor_regions::{
+    SourceRegion, SourceRegionKind, editor_regions, editor_unclosed_comment_line,
+};
+pub use editor_tokens::{EditorToken, EditorTokenKind, editor_tokens};
 pub use interpreter::{execute, execute_with_options};
-pub use parser::{parse, parse_with_options};
+pub use language_info::{
+    ASSIGNMENT_OPERATOR, BUILTINS, LANGUAGE_KEYWORDS, editor_output_line_break,
+};
+pub use parser::{complete_debug_prefix, parse, parse_with_options};
+pub use statement_range::statement_range;
 pub use value::Value;
 
 use std::time::Duration;

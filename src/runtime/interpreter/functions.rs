@@ -1,4 +1,3 @@
-use super::variables::compatible;
 use super::*;
 
 impl<'a> Interpreter<'a> {
@@ -37,6 +36,10 @@ impl<'a> Interpreter<'a> {
         if self.calls >= self.options.max_call_depth {
             return Err(self.error_at("limite de chamadas recursivas excedido", at));
         }
+        let used_slots = self.scopes.iter().map(HashMap::len).sum::<usize>();
+        if routine.parameters.len() > self.options.max_variable_slots.saturating_sub(used_slots) {
+            return Err(self.error_at("limite de variáveis excedido", at));
+        }
         let mut scope = HashMap::with_capacity(routine.parameters.len());
         for (parameter, argument) in routine.parameters.iter().zip(arguments) {
             let binding = if parameter.by_reference {
@@ -56,7 +59,7 @@ impl<'a> Interpreter<'a> {
                         column: at.column(),
                     },
                 )?;
-                if !compatible(&actual, &parameter.ty) {
+                if !reference_compatible(&actual, &parameter.ty) {
                     return Err(self.error_at(
                         format!("tipo incompatível para o parâmetro '{}'", parameter.name),
                         at,
@@ -106,5 +109,21 @@ impl<'a> Interpreter<'a> {
             Flow::Break => Err(self.error_at("'interrompa' sem laço", at)),
             Flow::Stop => Err(self.error_at("execução interrompida", at)),
         }
+    }
+}
+
+fn reference_compatible(actual: &Type, expected: &Type) -> bool {
+    match (actual, expected) {
+        (Type::Array(actual, actual_dimensions), Type::Array(expected, expected_dimensions)) => {
+            reference_compatible(actual, expected)
+                && actual_dimensions.len() == expected_dimensions.len()
+                && actual_dimensions
+                    .iter()
+                    .zip(expected_dimensions)
+                    .all(|(actual, expected)| {
+                        expected.is_none_or(|expected| *actual == Some(expected))
+                    })
+        }
+        _ => actual == expected,
     }
 }

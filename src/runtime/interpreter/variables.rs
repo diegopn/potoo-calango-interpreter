@@ -81,18 +81,24 @@ impl<'a> Interpreter<'a> {
         expression: &Expression,
         statement: &Statement,
     ) -> Result<Type, Diagnostic> {
-        match &expression.kind {
-            ExpressionKind::Variable(name) => {
-                self.lookup(name).map(|binding| binding.ty).ok_or_else(|| {
-                    self.runtime_error(format!("variável '{name}' não declarada"), statement)
-                })
-            }
-            ExpressionKind::Index(array, _) => self
-                .binding_type(array, statement)?
-                .element()
-                .ok_or_else(|| self.type_error("indexação exige um vetor ou matriz", statement)),
-            _ => Err(self.type_error("o destino precisa ser uma variável", statement)),
+        let mut current = expression;
+        let mut indexes = 0;
+        while let ExpressionKind::Index(array, _) = &current.kind {
+            indexes += 1;
+            current = array;
         }
+        let ExpressionKind::Variable(name) = &current.kind else {
+            return Err(self.type_error("o destino precisa ser uma variável", statement));
+        };
+        let mut ty = self.lookup(name).map(|binding| binding.ty).ok_or_else(|| {
+            self.runtime_error(format!("variável '{name}' não declarada"), statement)
+        })?;
+        for _ in 0..indexes {
+            ty = ty
+                .element()
+                .ok_or_else(|| self.type_error("indexação exige um vetor ou matriz", statement))?;
+        }
+        Ok(ty)
     }
 }
 

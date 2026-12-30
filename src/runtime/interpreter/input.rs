@@ -30,8 +30,9 @@ pub(super) fn parse_input(
         return input
             .encode_utf16()
             .next()
+            .filter(|unit| !(0xd800..=0xdfff).contains(unit))
             .map(Value::Character)
-            .ok_or_else(|| "esperado um caractere".to_owned());
+            .ok_or_else(|| "esperado um caractere representável em uma unidade UTF-16".to_owned());
     }
     if ty == DataType::Text {
         return Ok(Value::Text(input.to_owned()));

@@ -1,6 +1,6 @@
 use std::{
     fs,
-    io::{self, BufRead, BufWriter, Write},
+    io::{self, BufRead, BufWriter, IsTerminal, Write},
     process::ExitCode,
 };
 
@@ -8,30 +8,45 @@ use potoo_calango_interpreter::RuntimeIo;
 
 struct ConsoleIo {
     output: BufWriter<io::Stdout>,
+    output_error: Option<io::Error>,
 }
 
 impl ConsoleIo {
     fn new() -> Self {
         Self {
             output: BufWriter::new(io::stdout()),
+            output_error: None,
         }
     }
 
-    fn flush_output(&mut self) {
-        let _ = self.output.flush();
+    fn flush_output(&mut self) -> io::Result<()> {
+        if let Some(error) = self.output_error.take() {
+            return Err(error);
+        }
+        self.output.flush()
     }
 }
 
 impl RuntimeIo for ConsoleIo {
     fn write(&mut self, text: &str) {
-        let _ = self.output.write_all(text.as_bytes());
+        if self.output_error.is_none()
+            && let Err(error) = self.output.write_all(text.as_bytes())
+        {
+            self.output_error = Some(error);
+        }
+    }
+
+    fn clear_screen(&mut self) {
+        if io::stdout().is_terminal() {
+            self.write("\x1b[2J\x1b[H");
+        }
     }
 
     fn read_line(
         &mut self,
         prompt: &potoo_calango_interpreter::InputPrompt,
     ) -> Result<String, String> {
-        self.flush_output();
+        self.flush_output().map_err(|error| error.to_string())?;
         if let Some(name) = &prompt.variable_name {
             eprint!("{name}: ");
         }
@@ -83,7 +98,10 @@ fn main() -> ExitCode {
 
     let mut io = ConsoleIo::new();
     let result = potoo_calango_interpreter::execute(&source, &mut io);
-    io.flush_output();
+    if let Err(error) = io.flush_output() {
+        eprintln!("cannot write standard output: {error}");
+        return ExitCode::FAILURE;
+    }
     match result {
         Ok(_) => ExitCode::SUCCESS,
         Err(diagnostics) => {
@@ -91,6 +109,22 @@ fn main() -> ExitCode {
                 eprintln!("{diagnostic}");
             }
             ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clearing_a_redirected_output_does_not_emit_control_sequences() {
+        if !io::stdout().is_terminal() {
+            let mut console = ConsoleIo::new();
+            let before = console.output.buffer().to_vec();
+            console.clear_screen();
+            assert_eq!(console.output.buffer(), before);
+            console.flush_output().unwrap();
         }
     }
 }
