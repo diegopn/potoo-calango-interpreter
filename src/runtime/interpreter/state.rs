@@ -1,12 +1,11 @@
 use super::*;
 
 impl<'a> Interpreter<'a> {
-    pub(super) fn lookup(&self, name: &str) -> Option<Binding> {
+    pub(super) fn lookup(&self, name: &str) -> Option<&Binding> {
         self.scopes
             .last()
             .and_then(|scope| scope.get(name))
             .or_else(|| self.scopes.first().and_then(|scope| scope.get(name)))
-            .cloned()
     }
 
     pub(super) fn loop_tick(&mut self, statement: &Statement) -> Result<bool, Diagnostic> {

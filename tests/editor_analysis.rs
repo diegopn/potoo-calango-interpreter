@@ -36,3 +36,13 @@ fn unfinished_block_comments_follow_native_lexing() {
     );
     assert_eq!(editor_unclosed_comment_line("// /*"), None);
 }
+
+#[test]
+fn identifiers_keep_first_traversal_order_across_scopes() {
+    let source = "algoritmo teste;\nprocedimento externo()\ninteiro x;\nfimProcedimento\nprincipal\ninteiro x;\ninteiro y;\nfimPrincipal";
+    let program = parse(source).unwrap();
+    assert_eq!(
+        potoo_calango_interpreter::editor_identifiers(&program),
+        ["externo", "x", "y"]
+    );
+}

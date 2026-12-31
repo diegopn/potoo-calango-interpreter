@@ -48,6 +48,22 @@ impl<'a> Interpreter<'a> {
                     _ => return Err(self.type_error_at("operador unário desconhecido", expression)),
                 }
             }
+            ExpressionKind::Binary {
+                operator,
+                left,
+                right,
+            } if !matches!(left.kind, ExpressionKind::Binary { .. }) => {
+                let value = self.expression(left)?;
+                if matches!(
+                    (operator.as_str(), &value),
+                    ("e", Value::Logical(false)) | ("ou", Value::Logical(true))
+                ) {
+                    value
+                } else {
+                    let right = self.expression(right)?;
+                    self.binary(value, operator, right, expression)?
+                }
+            }
             ExpressionKind::Binary { .. } => self.binary_chain(expression)?,
             ExpressionKind::Formatted {
                 value,
@@ -85,11 +101,17 @@ impl<'a> Interpreter<'a> {
         let mut pending = Vec::new();
         let mut current = expression;
         while let ExpressionKind::Index(array, _) = &current.kind {
+            if !matches!(array.kind, ExpressionKind::Index(..)) {
+                break;
+            }
             pending.push(current);
             current = array;
         }
-        let mut value = self.expression(current)?;
-        for current in pending.into_iter().rev() {
+        let ExpressionKind::Index(array, _) = &current.kind else {
+            unreachable!();
+        };
+        let mut value = self.expression(array)?;
+        for current in std::iter::once(current).chain(pending.into_iter().rev()) {
             let ExpressionKind::Index(_, index) = &current.kind else {
                 unreachable!();
             };
@@ -117,11 +139,17 @@ impl<'a> Interpreter<'a> {
         let mut pending = Vec::new();
         let mut current = expression;
         while let ExpressionKind::Binary { left, .. } = &current.kind {
+            if !matches!(left.kind, ExpressionKind::Binary { .. }) {
+                break;
+            }
             pending.push(current);
             current = left;
         }
-        let mut value = self.expression(current)?;
-        for current in pending.into_iter().rev() {
+        let ExpressionKind::Binary { left, .. } = &current.kind else {
+            unreachable!();
+        };
+        let mut value = self.expression(left)?;
+        for current in std::iter::once(current).chain(pending.into_iter().rev()) {
             let ExpressionKind::Binary {
                 operator, right, ..
             } = &current.kind

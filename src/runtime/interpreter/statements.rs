@@ -304,7 +304,8 @@ impl<'a> Interpreter<'a> {
                 if binding.ty != Type::Integer {
                     return Err(self.type_error("a variável de 'para' deve ser inteira", statement));
                 }
-                *binding.cell.borrow_mut() = Value::Integer(start);
+                let cell = binding.cell.clone();
+                *cell.borrow_mut() = Value::Integer(start);
                 self.loop_depth += 1;
                 let mut current = start;
                 let mut revisiting = false;
@@ -317,7 +318,7 @@ impl<'a> Interpreter<'a> {
                         self.loop_depth -= 1;
                         return Ok(Flow::Stop);
                     }
-                    *binding.cell.borrow_mut() = Value::Integer(current);
+                    *cell.borrow_mut() = Value::Integer(current);
                     if revisiting && self.debug_statement(statement)? {
                         self.loop_depth -= 1;
                         return Ok(Flow::Stop);
@@ -338,7 +339,7 @@ impl<'a> Interpreter<'a> {
                     if self.stopped {
                         break;
                     }
-                    let Value::Integer(value) = *binding.cell.borrow() else {
+                    let Value::Integer(value) = *cell.borrow() else {
                         self.loop_depth -= 1;
                         return Err(
                             self.type_error("a variável de 'para' deve ser inteira", statement)
