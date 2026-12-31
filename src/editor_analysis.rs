@@ -59,8 +59,8 @@ pub struct EditorLineAnalysis {
 /// Inspects a line of a parsed program using the interpreter's syntax tree.
 pub fn editor_line(program: &Program, source: &str, line: usize) -> Option<EditorLineAnalysis> {
     // The header is the first native token, including after comments.
-    if crate::lexer::lex_for_editor(source)
-        .first()
+    if crate::lexer::first_for_editor(source)
+        .as_ref()
         .is_some_and(|token| token.line == line && token.is_word("algoritmo"))
     {
         return Some(empty_analysis(line, 1, EditorConstruct::Program));

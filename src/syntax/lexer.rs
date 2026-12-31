@@ -45,6 +45,18 @@ pub(crate) fn lex_for_editor(source: &str) -> Vec<Token> {
     Lexer::new(source).scan().0
 }
 
+/// Returns the first native token without scanning the rest of the document.
+pub(crate) fn first_for_editor(source: &str) -> Option<Token> {
+    let mut lexer = Lexer::new(source);
+    while let Some(character) = lexer.peek(0) {
+        lexer.scan_token(character);
+        if let Some(token) = lexer.tokens.pop() {
+            return Some(token);
+        }
+    }
+    None
+}
+
 struct Lexer<'a> {
     source: &'a str,
     index: usize,
@@ -76,33 +88,7 @@ impl<'a> Lexer<'a> {
 
     fn scan(mut self) -> (Vec<Token>, Vec<Diagnostic>) {
         while let Some(character) = self.peek(0) {
-            self.token_start = self.index;
-            let tokens_before = self.tokens.len();
-            if matches!(character, ' ' | '\t') {
-                self.skip_horizontal_whitespace();
-            } else if character.is_whitespace() {
-                self.advance();
-            } else if character == '/' && self.peek(1) == Some('/') {
-                self.line_comment();
-            } else if character == '/' && self.peek(1) == Some('*') {
-                self.block_comment();
-            } else if character == '"' {
-                self.quoted_text();
-            } else if character == '\'' {
-                self.quoted_character();
-            } else if character.is_ascii_digit() {
-                self.number();
-            } else if character.is_alphabetic() || character == '_' {
-                self.word();
-            } else {
-                self.symbol();
-            }
-            if matches!(character, '"' | '\'')
-                && self.tokens.len() == tokens_before
-                && self.index > self.token_start
-            {
-                self.push(TokenKind::Symbol(String::new()), self.line, self.column);
-            }
+            self.scan_token(character);
         }
         self.tokens.push(Token {
             kind: TokenKind::End,
@@ -111,6 +97,36 @@ impl<'a> Lexer<'a> {
             range: self.index..self.index,
         });
         (self.tokens, self.errors)
+    }
+
+    fn scan_token(&mut self, character: char) {
+        self.token_start = self.index;
+        let tokens_before = self.tokens.len();
+        if matches!(character, ' ' | '\t') {
+            self.skip_horizontal_whitespace();
+        } else if character.is_whitespace() {
+            self.advance();
+        } else if character == '/' && self.peek(1) == Some('/') {
+            self.line_comment();
+        } else if character == '/' && self.peek(1) == Some('*') {
+            self.block_comment();
+        } else if character == '"' {
+            self.quoted_text(true);
+        } else if character == '\'' {
+            self.quoted_character();
+        } else if character.is_ascii_digit() {
+            self.number();
+        } else if character.is_alphabetic() || character == '_' {
+            self.word();
+        } else {
+            self.symbol();
+        }
+        if matches!(character, '"' | '\'')
+            && self.tokens.len() == tokens_before
+            && self.index > self.token_start
+        {
+            self.push(TokenKind::Symbol(String::new()), self.line, self.column);
+        }
     }
 
     fn skip_horizontal_whitespace(&mut self) {
@@ -191,42 +207,46 @@ impl<'a> Lexer<'a> {
         self.error("comentário de bloco sem fechamento", line, column);
     }
 
-    fn quoted_text(&mut self) {
+    fn quoted_text(&mut self, capture: bool) -> bool {
         let line = self.line;
         let column = self.column;
         self.advance();
         let mut value = String::new();
         let mut closed = false;
         while let Some(character) = self.advance() {
-            match character {
+            let decoded = match character {
                 '"' => {
                     closed = true;
                     break;
                 }
                 '\\' => match self.advance() {
-                    Some('n') => value.push('\n'),
-                    Some('r') => value.push('\r'),
-                    Some('t') => value.push('\t'),
-                    Some('0') => value.push('\0'),
-                    Some(escaped) => value.push(escaped),
-                    None => break,
+                    Some('n') => Some('\n'),
+                    Some('r') => Some('\r'),
+                    Some('t') => Some('\t'),
+                    Some('0') => Some('\0'),
+                    escaped => escaped,
                 },
                 '\n' => {
                     self.error("texto literal não pode atravessar uma linha", line, column);
                     break;
                 }
-                character => value.push(character),
+                character => Some(character),
+            };
+            if capture && let Some(character) = decoded {
+                value.push(character);
             }
         }
-        if closed {
+        if closed && capture {
             self.push(TokenKind::Text(value), line, column);
-        } else if !self
-            .errors
-            .iter()
-            .any(|error| error.line == line && error.column == column)
+        } else if !closed
+            && !self
+                .errors
+                .iter()
+                .any(|error| error.line == line && error.column == column)
         {
             self.error("texto literal sem fechamento", line, column);
         }
+        closed
     }
 
     fn quoted_character(&mut self) {
@@ -398,28 +418,26 @@ pub(crate) fn visit_regions(
     lexer.cancelled = Some(cancelled);
     while let Some(character) = lexer.peek(0) {
         let start = lexer.index;
-        let literal = match character {
-            '"' => {
-                lexer.quoted_text();
-                true
-            }
+        let literal_closed = match character {
+            '"' => Some(lexer.quoted_text(false)),
             '\'' => {
                 lexer.quoted_character();
-                true
+                Some(lexer.errors.is_empty() && !lexer.tokens.is_empty())
             }
             '/' if lexer.peek(1) == Some('/') => {
                 lexer.line_comment();
-                false
+                None
             }
             '/' if lexer.peek(1) == Some('*') => {
                 lexer.block_comment();
-                false
+                None
             }
             _ => {
                 lexer.advance();
                 continue;
             }
         };
+        let literal = literal_closed.is_some();
         let mut end = lexer.index;
         if literal
             && source
@@ -428,13 +446,11 @@ pub(crate) fn visit_regions(
         {
             end -= 1;
         }
-        let closed = if literal {
-            lexer.errors.is_empty() && !lexer.tokens.is_empty()
-        } else {
+        let closed = literal_closed.unwrap_or_else(|| {
             source[start..end].starts_with("/*")
                 && source[start..end].ends_with("*/")
                 && end.saturating_sub(start) >= 4
-        };
+        });
         if end > start {
             visit(start..end, literal, closed);
         }

@@ -56,7 +56,7 @@ impl<'a> Interpreter<'a> {
         match &expression.kind {
             ExpressionKind::Variable(name) => self
                 .lookup(name)
-                .map(|binding| binding.cell)
+                .map(|binding| binding.cell.clone())
                 .ok_or_else(|| {
                     self.runtime_error(format!("variável '{name}' não declarada"), statement)
                 }),
@@ -90,9 +90,12 @@ impl<'a> Interpreter<'a> {
         let ExpressionKind::Variable(name) = &current.kind else {
             return Err(self.type_error("o destino precisa ser uma variável", statement));
         };
-        let mut ty = self.lookup(name).map(|binding| binding.ty).ok_or_else(|| {
-            self.runtime_error(format!("variável '{name}' não declarada"), statement)
-        })?;
+        let mut ty = self
+            .lookup(name)
+            .map(|binding| binding.ty.clone())
+            .ok_or_else(|| {
+                self.runtime_error(format!("variável '{name}' não declarada"), statement)
+            })?;
         for _ in 0..indexes {
             ty = ty
                 .element()
